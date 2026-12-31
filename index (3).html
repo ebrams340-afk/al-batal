@@ -1,0 +1,24 @@
+<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="style.css"><title>المنيو</title></head><body><header><h1 id="n"></h1>اطلب ويوصلك لحد البيت</header><main>
+<div id="list">بنحمّل المنيو…</div>
+<div class="box"><h2>طلبك</h2><div id="cart">لسه ماضفتش حاجة</div>
+<input id="name" placeholder="الاسم"><input id="phone" type="tel" placeholder="رقم الموبايل"><textarea id="addr" placeholder="العنوان"></textarea>
+<button id="send">ابعت الطلب على واتساب</button></div></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script><script src="config.js"></script>
+<script>
+const $=id=>document.getElementById(id); let items=[], cart={};
+$("n").textContent=NAME;
+const lines=()=>items.filter(p=>cart[p.id]).map(p=>({name:p.name,qty:cart[p.id],price:p.price}));
+const total=()=>lines().reduce((s,l)=>s+l.qty*l.price,0);
+function draw(){ $("cart").innerHTML=lines().length? items.filter(p=>cart[p.id]).map(p=>`<div class="item"><div>${esc(p.name)} × ${cart[p.id]}</div><button onclick="add(${p.id},-1)">−</button><button onclick="add(${p.id},1)">+</button></div>`).join("")+`<b>الإجمالي: ${total()} جنيه</b>`:"لسه ماضفتش حاجة"; }
+function add(id,n){cart[id]=Math.max(0,(cart[id]||0)+n);draw()}
+db.from("products").select("*").eq("available",true).order("id").then(({data,error})=>{
+ if(error)return $("list").textContent="المنيو ماحملش، حدّث الصفحة";
+ items=data; $("list").innerHTML=data.map(p=>`<div class="item">${p.image?`<img src="${esc(p.image)}" alt="">`:""}<div><b>${esc(p.name)}</b><br>${p.price} جنيه</div><button onclick="add(${p.id},1)">ضيف</button></div>`).join("")||"المنيو فاضي حاليًا";});
+$("send").onclick=async()=>{
+ const o={name:$("name").value.trim(),phone:$("phone").value.trim(),address:$("addr").value.trim(),items:lines(),total:total()};
+ if(!o.items.length||!o.name||!o.phone||!o.address)return alert("اختار الأكل واكتب الاسم والموبايل والعنوان");
+ const msg=`طلب جديد\n${o.items.map(l=>`${l.name} × ${l.qty}`).join("\n")}\nالإجمالي: ${o.total} جنيه\n${o.name}\n${o.phone}\n${o.address}`;
+ const {error}=await db.from("orders").insert(o); if(error)console.warn(error);
+ location.href=`https://wa.me/${WHATSAPP}?text=${encodeURIComponent(msg)}`;
+};
+</script></body></html>

@@ -1,0 +1,21 @@
+<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="style.css"><meta name="robots" content="noindex"><title>لوحة الأدمن</title></head><body><header><h1>لوحة الأدمن</h1></header><main>
+<div id="login" class="box"><input id="email" type="email" placeholder="الإيميل"><input id="pass" type="password" placeholder="الباسورد"><button id="go">دخول</button></div>
+<div id="panel" hidden><div class="box"><h2>صنف جديد</h2><input id="pn" placeholder="اسم الصنف"><input id="pp" type="number" placeholder="السعر"><input id="pi" placeholder="لينك الصورة (اختياري)"><button id="save">ضيف الصنف</button></div>
+<div class="box"><h2>الأصناف</h2><div id="list"></div></div><div class="box"><h2>آخر الطلبات</h2><div id="orders"></div></div></div></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script><script src="config.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+async function load(){
+ const p=await db.from("products").select("*").order("id");
+ $("list").innerHTML=(p.data||[]).map(x=>`<div class="item"><div>${esc(x.name)} — ${x.price} جنيه</div><button onclick="toggle(${x.id},${!x.available})">${x.available?"اخفي":"أظهر"}</button><button onclick="del(${x.id})">امسح</button></div>`).join("");
+ const o=await db.from("orders").select("*").order("id",{ascending:false}).limit(30);
+ $("orders").innerHTML=(o.data||[]).map(x=>`<div class="item"><div><b>${esc(x.name)}</b> ${esc(x.phone)}<br>${esc(x.address)}<br>${(Array.isArray(x.items)?x.items:[]).map(l=>`${esc(l.name)} × ${esc(l.qty)}`).join("، ")}<br>${x.total} جنيه</div></div>`).join("")||"مفيش طلبات لسه";
+}
+async function run(q){const {error}=await q; if(error)alert("ماتحفظش: "+error.message); load()}
+const toggle=(id,v)=>run(db.from("products").update({available:v}).eq("id",id));
+const del=id=>confirm("تمسح الصنف؟")&&run(db.from("products").delete().eq("id",id));
+$("save").onclick=()=>{ if(!$("pn").value||!$("pp").value)return alert("اكتب الاسم والسعر"); run(db.from("products").insert({name:$("pn").value,price:+$("pp").value,image:$("pi").value})); $("pn").value=$("pp").value=$("pi").value=""; };
+function show(s){ if(s){$("login").hidden=true;$("panel").hidden=false;load()} }
+$("go").onclick=async()=>{const {data,error}=await db.auth.signInWithPassword({email:$("email").value,password:$("pass").value}); if(error)return alert("الإيميل أو الباسورد غلط"); show(data.session)};
+db.auth.getSession().then(({data})=>show(data.session));
+</script></body></html>
