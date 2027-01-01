@@ -1,24 +1,39 @@
-<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="style.css"><title>المنيو</title></head><body><header><h1 id="n"></h1>اطلب ويوصلك لحد البيت</header><main>
-<div id="list">بنحمّل المنيو…</div>
-<div class="box"><h2>طلبك</h2><div id="cart">لسه ماضفتش حاجة</div>
-<input id="name" placeholder="الاسم"><input id="phone" type="tel" placeholder="رقم الموبايل"><textarea id="addr" placeholder="العنوان"></textarea>
-<button id="send">ابعت الطلب على واتساب</button></div></main>
+
+<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="style.css?v=3"><title>المنيو</title></head><body><header><h1 id="n"></h1><p>أكل سخن يوصلك لحد باب البيت</p></header><main>
+<div class="chips" id="chips"></div><div id="list">بنحمّل المنيو…</div>
+<div class="box" id="order"><h2>طلبك</h2><div id="cart"></div><input id="name" placeholder="الاسم"><input id="phone" type="tel" placeholder="رقم الموبايل"><textarea id="addr" placeholder="العنوان بالتفصيل"></textarea><button id="send">أكد الطلب</button><p id="msg"></p></div></main>
+<button id="bar" hidden></button>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script><script src="config.js"></script>
 <script>
-const $=id=>document.getElementById(id); let items=[], cart={};
+const $=i=>document.getElementById(i);let items=[],cart={},cat="الكل";
 $("n").textContent=NAME;
-const lines=()=>items.filter(p=>cart[p.id]).map(p=>({name:p.name,qty:cart[p.id],price:p.price}));
-const total=()=>lines().reduce((s,l)=>s+l.qty*l.price,0);
-function draw(){ $("cart").innerHTML=lines().length? items.filter(p=>cart[p.id]).map(p=>`<div class="item"><div>${esc(p.name)} × ${cart[p.id]}</div><button onclick="add(${p.id},-1)">−</button><button onclick="add(${p.id},1)">+</button></div>`).join("")+`<b>الإجمالي: ${total()} جنيه</b>`:"لسه ماضفتش حاجة"; }
-function add(id,n){cart[id]=Math.max(0,(cart[id]||0)+n);draw()}
-db.from("products").select("*").eq("available",true).order("id").then(({data,error})=>{
- if(error)return $("list").textContent="المنيو ماحملش، حدّث الصفحة";
- items=data; $("list").innerHTML=data.map(p=>`<div class="item">${p.image?`<img src="${esc(p.image)}" alt="">`:""}<div><b>${esc(p.name)}</b><br>${p.price} جنيه</div><button onclick="add(${p.id},1)">ضيف</button></div>`).join("")||"المنيو فاضي حاليًا";});
+const picked=()=>items.filter(p=>cart[p.id]);
+const catOf=p=>p.category||"أصناف تانية";
+const card=p=>`<div class="card">${p.image?`<img class="pic" loading="lazy" src="${esc(p.image)}" alt="">`:'<div class="pic">🍽️</div>'}<div class="t"><b>${esc(p.name)}</b><span class="price">${p.price} جنيه</span><button onclick="add(${p.id},1)">أضف للطلب</button></div></div>`;
+function menu(){
+ const cats=[...new Set(items.map(catOf))],all=["الكل",...cats];
+ const img=c=>items.find(p=>p.image&&(c==="الكل"||catOf(p)===c))?.image;
+ $("chips").innerHTML=all.map((c,i)=>`<button class="cat ${c===cat?"on":""}" data-i="${i}">${img(c)?`<img src="${esc(img(c))}" alt="">`:"<i>🍽️</i>"}<span>${esc(c)}</span></button>`).join("");
+ [...$("chips").children].forEach(b=>b.onclick=()=>{cat=all[b.dataset.i];menu()});
+ $("list").innerHTML=(cat==="الكل"?cats:[cat]).map(c=>`<h2>${esc(c)}</h2><div class="grid">${items.filter(p=>catOf(p)===c).map(card).join("")}</div>`).join("")||"المنيو فاضي حاليًا";
+}
+function draw(){
+ const sum=picked().reduce((s,p)=>s+p.price*cart[p.id],0),n=picked().reduce((s,p)=>s+cart[p.id],0);
+ $("cart").innerHTML=picked().map(p=>`<div class="row"><span>${esc(p.name)} × ${cart[p.id]}</span><span><button class="ghost" onclick="add(${p.id},-1)">−</button> <button class="ghost" onclick="add(${p.id},1)">+</button></span></div>`).join("")+(n?`<p class="price">الإجمالي: ${sum} جنيه</p>`:"<p>لسه ماضفتش حاجة</p>");
+ $("bar").hidden=!n;$("bar").textContent=`شوف طلبك (${n}) — ${sum} جنيه`;
+}
+function add(id,d){cart[id]=Math.max(0,(cart[id]||0)+d);draw()}
+$("bar").onclick=()=>$("order").scrollIntoView({behavior:"smooth"});
+db.from("products").select("*").eq("available",true).order("id").then(({data,error})=>{if(error)return $("list").textContent="المنيو ماحملش، حدّث الصفحة";items=data;menu();draw()});
 $("send").onclick=async()=>{
- const o={name:$("name").value.trim(),phone:$("phone").value.trim(),address:$("addr").value.trim(),items:lines(),total:total()};
- if(!o.items.length||!o.name||!o.phone||!o.address)return alert("اختار الأكل واكتب الاسم والموبايل والعنوان");
- const msg=`طلب جديد\n${o.items.map(l=>`${l.name} × ${l.qty}`).join("\n")}\nالإجمالي: ${o.total} جنيه\n${o.name}\n${o.phone}\n${o.address}`;
- const {error}=await db.from("orders").insert(o); if(error)console.warn(error);
- location.href=`https://wa.me/${WHATSAPP}?text=${encodeURIComponent(msg)}`;
+ const o={name:$("name").value.trim(),phone:$("phone").value.trim(),address:$("addr").value.trim(),items:picked().map(p=>({id:p.id,qty:cart[p.id]}))};
+ if(!o.items.length||!o.name||!o.phone||!o.address)return $("msg").textContent="اختار الأكل واكتب الاسم والموبايل والعنوان";
+ $("send").disabled=true;
+ const {error}=await db.from("orders").insert(o);
+ $("send").disabled=false;
+ if(error)return $("msg").textContent="الطلب ماوصلش، جرّب تاني";
+ const text=`طلب جديد من ${o.name}\n${picked().map(p=>`${p.name} × ${cart[p.id]}`).join("\n")}\n${o.phone}\n${o.address}`;
+ cart={};draw();
+ $("msg").innerHTML=`✅ طلبك وصل. <a style="color:var(--gold)" href="https://wa.me/${WHATSAPP}?text=${encodeURIComponent(text)}">أكده على واتساب</a>`;
 };
 </script></body></html>
