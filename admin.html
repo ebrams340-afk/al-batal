@@ -1,21 +1,39 @@
-<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="style.css"><meta name="robots" content="noindex"><title>لوحة الأدمن</title></head><body><header><h1>لوحة الأدمن</h1></header><main>
-<div id="login" class="box"><input id="email" type="email" placeholder="الإيميل"><input id="pass" type="password" placeholder="الباسورد"><button id="go">دخول</button></div>
-<div id="panel" hidden><div class="box"><h2>صنف جديد</h2><input id="pn" placeholder="اسم الصنف"><input id="pp" type="number" placeholder="السعر"><input id="pi" placeholder="لينك الصورة (اختياري)"><button id="save">ضيف الصنف</button></div>
-<div class="box"><h2>الأصناف</h2><div id="list"></div></div><div class="box"><h2>آخر الطلبات</h2><div id="orders"></div></div></div></main>
+<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="style.css?v=2"><meta name="robots" content="noindex"><title>لوحة الأدمن</title></head><body><header><h1>لوحة الأدمن</h1></header><main>
+<div class="box" id="login"><input id="email" type="email" placeholder="الإيميل"><input id="pass" type="password" placeholder="الباسورد"><button id="go">دخول</button></div>
+<div id="panel" hidden><button id="sound">🔔 شغّل صوت الطلبات</button>
+<div class="box"><h2>الطلبات</h2><div id="orders"></div></div>
+<div class="box"><h2>صنف جديد</h2><input id="pn" placeholder="اسم الصنف"><input id="pp" type="number" placeholder="السعر"><input id="pc" placeholder="القسم (مثلًا: برجر)"><label>صورة الصنف<input id="pf" type="file" accept="image/*"></label><button id="save">ضيف الصنف</button></div>
+<div class="box"><h2>الأصناف</h2><div id="list"></div></div></div></main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script><script src="config.js"></script>
 <script>
-const $=id=>document.getElementById(id);
-async function load(){
- const p=await db.from("products").select("*").order("id");
- $("list").innerHTML=(p.data||[]).map(x=>`<div class="item"><div>${esc(x.name)} — ${x.price} جنيه</div><button onclick="toggle(${x.id},${!x.available})">${x.available?"اخفي":"أظهر"}</button><button onclick="del(${x.id})">امسح</button></div>`).join("");
- const o=await db.from("orders").select("*").order("id",{ascending:false}).limit(30);
- $("orders").innerHTML=(o.data||[]).map(x=>`<div class="item"><div><b>${esc(x.name)}</b> ${esc(x.phone)}<br>${esc(x.address)}<br>${(Array.isArray(x.items)?x.items:[]).map(l=>`${esc(l.name)} × ${esc(l.qty)}`).join("، ")}<br>${x.total} جنيه</div></div>`).join("")||"مفيش طلبات لسه";
+const $=i=>document.getElementById(i);let last=null,audio;
+function beep(){if(!audio)return;[0,.3,.6].forEach(t=>{const o=audio.createOscillator();o.frequency.value=880;o.connect(audio.destination);o.start(audio.currentTime+t);o.stop(audio.currentTime+t+.18)})}
+$("sound").onclick=()=>{audio=new AudioContext();beep();$("sound").textContent="🔔 الصوت شغال"};
+async function orders(){
+ const {data,error}=await db.from("orders").select("*").order("id",{ascending:false}).limit(40);
+ if(error)return $("orders").textContent="مش قادر أحمّل الطلبات: "+error.message;
+ const top=data[0]?.id||0;if(last!==null&&top>last)beep();last=top;
+ $("orders").innerHTML=data.map(o=>`<div class="row ${o.status==="جديد"?"new":""}"><div><b>#${o.id} ${esc(o.name)}</b> — ${esc(o.phone)}<br>${esc(o.address)}<br>${(Array.isArray(o.items)?o.items:[]).map(l=>`${esc(l.name)} × ${esc(l.qty)}`).join("، ")}<br><span class="price">${esc(o.total)} جنيه</span> · ${new Date(o.created_at).toLocaleString("ar-EG")}</div>${o.status==="جديد"?`<button onclick="done(${o.id})">تم</button>`:"✅"}</div>`).join("")||"مفيش طلبات لسه";
 }
-async function run(q){const {error}=await q; if(error)alert("ماتحفظش: "+error.message); load()}
-const toggle=(id,v)=>run(db.from("products").update({available:v}).eq("id",id));
-const del=id=>confirm("تمسح الصنف؟")&&run(db.from("products").delete().eq("id",id));
-$("save").onclick=()=>{ if(!$("pn").value||!$("pp").value)return alert("اكتب الاسم والسعر"); run(db.from("products").insert({name:$("pn").value,price:+$("pp").value,image:$("pi").value})); $("pn").value=$("pp").value=$("pi").value=""; };
-function show(s){ if(s){$("login").hidden=true;$("panel").hidden=false;load()} }
-$("go").onclick=async()=>{const {data,error}=await db.auth.signInWithPassword({email:$("email").value,password:$("pass").value}); if(error)return alert("الإيميل أو الباسورد غلط"); show(data.session)};
+async function products(){
+ const {data}=await db.from("products").select("*").order("id");
+ $("list").innerHTML=(data||[]).map(p=>`<div class="row"><span>${esc(p.name)} — ${p.price} جنيه</span><span><button class="ghost" onclick="toggle(${p.id},${!p.available})">${p.available?"اخفي":"أظهر"}</button> <button class="ghost" onclick="del(${p.id})">امسح</button></span></div>`).join("");
+}
+async function run(q,after){const {error}=await q;if(error)alert("ماتحفظش: "+error.message);after()}
+const done=id=>run(db.from("orders").update({status:"تم"}).eq("id",id),orders);
+const toggle=(id,v)=>run(db.from("products").update({available:v}).eq("id",id),products);
+const del=id=>confirm("تمسح الصنف؟")&&run(db.from("products").delete().eq("id",id),products);
+$("save").onclick=async()=>{
+ const name=$("pn").value.trim(),price=+$("pp").value,f=$("pf").files[0];
+ if(!name||!price)return alert("اكتب الاسم والسعر");
+ $("save").disabled=true;let image="";
+ if(f){const path=Date.now()+"."+f.name.split(".").pop();const {error}=await db.storage.from("food").upload(path,f);
+  if(error){$("save").disabled=false;return alert("الصورة مارفعتش: "+error.message)}
+  image=db.storage.from("food").getPublicUrl(path).data.publicUrl}
+ await run(db.from("products").insert({name,price,image,category:$("pc").value.trim()}),products);
+ $("pn").value=$("pp").value=$("pf").value="";$("save").disabled=false;
+};
+function show(s){if(!s)return;$("login").hidden=true;$("panel").hidden=false;orders();products();setInterval(orders,10000)}
+$("go").onclick=async()=>{const {data,error}=await db.auth.signInWithPassword({email:$("email").value,password:$("pass").value});if(error)return alert("الإيميل أو الباسورد غلط");show(data.session)};
 db.auth.getSession().then(({data})=>show(data.session));
 </script></body></html>
